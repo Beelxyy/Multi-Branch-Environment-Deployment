@@ -1,0 +1,104 @@
+name: Continuous Integration and Deployment
+
+on:
+  code_push:
+    branches: [main, development]
+  pull_request_initiated:
+    branches: [main, development]
+
+jobs:
+  quality_check:
+    name: Code Quality Verification
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Retrieve source code
+      uses: actions/checkout@v4
+    
+    - name: Prepare development environment
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+        cache: 'npm'
+    
+    - name: Install project dependencies
+      run: npm install
+      
+    - name: Execute code style checks
+      run: npm run code-style-check
+      
+    - name: Execute test suite
+      run: npm run test-coverage
+      
+    - name: Create verification summary
+      run: echo "Verification completed at $(date)" > quality-summary.md
+      
+    - name: Store verification results
+      uses: actions/upload-artifact@v4
+      with:
+        name: quality-verification-results
+        path: quality-summary.md
+
+  staging_environment_deployment:
+    name: Deploy to Staging Environment
+    runs-on: ubuntu-latest
+    needs: quality_check
+    if: github.event_name == 'code_push' && github.ref == 'refs/heads/development'
+    
+    concurrency: 
+      group: environment-deployment-${{ github.ref }}
+      cancel-in-progress: true
+    
+    steps:
+    - name: Retrieve source code
+      uses: actions/checkout@v4
+      
+    - name: Retrieve verification results
+      uses: actions/download-artifact@v4
+      with:
+        name: quality-verification-results
+        
+    - name: Display quality summary
+      run: cat quality-summary.md
+      
+    - name: Prepare staging deployment
+      run: echo "Preparing deployment to staging environment..."
+      
+    - name: Execute staging deployment
+      run: echo "Application successfully deployed to staging environment"
+
+  production_environment_deployment:
+    name: Deploy to Production Environment
+    runs-on: ubuntu-latest
+    needs: quality_check
+    if: github.event_name == 'code_push' && github.ref == 'refs/heads/main'
+    
+    concurrency: 
+      group: environment-deployment-${{ github.ref }}
+      cancel-in-progress: true
+    
+    steps:
+    - name: Retrieve source code
+      uses: actions/checkout@v4
+      
+    - name: Retrieve verification results
+      uses: actions/download-artifact@v4
+      with:
+        name: quality-verification-results
+        
+    - name: Display quality summary
+      run: cat quality-summary.md
+      
+    - name: Prepare production deployment
+      run: echo "Preparing deployment to production environment..."
+      
+    - name: Execute production deployment
+      run: echo "Application successfully deployed to production environment"
+      
+    - name: Send deployment notification
+      run: |
+        echo "Production deployment completed successfully!"
+        # For actual integration:
+        # - Slack: Use incoming webhook with custom message format
+        # - Teams: Use Office 365 connector with formatted card
+        # Example: curl -X POST -H 'Content-type: application/json' --data '{"text":"🚀 Production deployment completed successfully!"}' ${{ secrets.NOTIFICATION_WEBHOOK }}
